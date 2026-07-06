@@ -62,12 +62,16 @@ def parse_date(value):
 
 def rental_days(from_date, to_date):
     """Number of days a rental covers."""
-    return (to_date - from_date).days
+    # Rentals are billed inclusively: include both start and end date.
+    # Fix: add 1 so same-day rentals count as 1 day.
+    return (to_date - from_date).days + 1
 
 
 def dates_overlap(start_a, end_a, start_b, end_b):
     """True if date range A overlaps date range B."""
-    return start_b <= start_a <= end_b
+    # Fix: proper inclusive overlap test between two ranges A and B.
+    # Two ranges overlap if A starts on/before B ends AND B starts on/before A ends.
+    return (start_a <= end_b) and (start_b <= end_a)
 
 
 def find_conflicting_booking(equipment_id, from_date, to_date, bookings):
@@ -98,7 +102,10 @@ def index():
 
 @app.route("/api/equipment")
 def list_equipment():
-    return jsonify(EQUIPMENT)
+    # Do not expose equipment that is under maintenance via the equipment list API.
+    # Fix: filter out items whose status is not 'available'.
+    visible = [item for item in EQUIPMENT if item.get("status") == "available"]
+    return jsonify(visible)
 
 
 @app.route("/api/bookings")
@@ -114,6 +121,9 @@ def availability():
 
     available = []
     for item in EQUIPMENT:
+        # Skip equipment that is under maintenance — it should not be bookable.
+        if item.get("status") != "available":
+            continue
         conflict = find_conflicting_booking(item["id"], from_date, to_date, bookings)
         if conflict is None:
             available.append(item)
@@ -128,6 +138,11 @@ def create_booking():
     if equipment is None:
         return jsonify({"error": "Unknown equipment"}), 400
 
+    # Prevent booking equipment that is under maintenance.
+    # Fix: enforce backend rule regardless of frontend behavior.
+    if equipment.get("status") != "available":
+        return jsonify({"error": f"{equipment['name']} is not available for booking"}), 400
+
     from_date = parse_date(data["from_date"])
     to_date = parse_date(data["to_date"])
     if to_date < from_date:
@@ -141,6 +156,7 @@ def create_booking():
                      f"{conflict['from_date']} to {conflict['to_date']}"
         }), 409
 
+    # Use inclusive rental day calculation (fixed in rental_days()).
     days = rental_days(from_date, to_date)
     total = equipment["daily_rate"] * days
 

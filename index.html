@@ -113,9 +113,13 @@
 
     document.getElementById("equipment").addEventListener("change", updateTotal);
     document.getElementById("from").addEventListener("change", updateTotal);
+    // Fix: ensure total recalculates when the end date changes as well.
+    document.getElementById("to").addEventListener("change", updateTotal);
     document.getElementById("book").addEventListener("click", createBooking);
 
-    loadEquipment();
+    // Load equipment and refresh total after equipment list is populated.
+    // Note: server now excludes maintenance items, so they won't appear here.
+    loadEquipment().then(() => updateTotal());
   </script>
 </body>
 </html>
